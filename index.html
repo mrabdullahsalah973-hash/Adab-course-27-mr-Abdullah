@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>الدورة</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#f2f5f9;--card:#fff;--ink:#1b2433;--mut:#6b7686;--pri:#23408e;--on:#fff;--soft:#e3e9f2;--line:#d5dde9}
+@media(prefers-color-scheme:dark){:root{--bg:#141a26;--card:#1d2535;--ink:#e8edf5;--mut:#9aa6b8;--pri:#6f8fe6;--on:#0f1522;--soft:#2a354b;--line:#34415a}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:Cairo,Tahoma,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.6}
+#app{height:100%;display:flex;flex-direction:column;max-width:640px;margin:0 auto;padding-top:env(safe-area-inset-top,0px)}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--card);font-weight:600}
+#body{flex:1;overflow-y:auto;padding:16px}
+nav{display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:12px 4px;font:inherit;font-size:14px;cursor:pointer}
+nav button.on{color:var(--pri);font-weight:700;box-shadow:inset 0 3px 0 var(--pri)}
+h1{margin:0 0 12px;font-size:26px}
+h2{margin:18px 0 8px;font-size:18px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+textarea{min-height:120px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:0;padding:10px 16px;background:var(--pri);color:var(--on);font-weight:600}
+button.big{display:block;width:100%;text-align:right;margin-bottom:10px;padding:14px}
+button.x{background:var(--soft);color:var(--ink);padding:6px 12px;font-size:14px}
+a{color:var(--pri)}
+.card{margin:8vh 16px 0;padding:20px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.mut{color:var(--mut)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.fb{padding:10px 0;border-bottom:1px solid var(--line)}
+.msgs{display:flex;flex-direction:column;gap:8px;min-height:40vh;max-height:55vh;overflow-y:auto;margin-bottom:10px}
+.m{max-width:80%;padding:8px 12px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.m.me{align-self:flex-start;background:var(--pri);color:var(--on)}
+.m.ot{align-self:flex-end;background:var(--soft)}
+.bar{display:flex;gap:8px}.bar input{margin:0}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const SUPABASE_URL = "https://jkxirfiigxizsudfngit.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Oc5j9ujCDCH9B7ZjHYlnYw_fQrMJW26";
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const app = document.getElementById('app');
+let me = null, names = {}, ch = null, tab = 'lect';
+
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else e.setAttribute(k, v);
+  }
+  kids.flat().forEach(c => e.append(c));
+  return e;
+}
+const show = (...n) => app.replaceChildren(...n);
+const toast = m => alert(m);
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return authView();
+  await enter(session.user.id);
+}
+async function enter(uid) {
+  const { data, error } = await sb.from('profiles').select('*');
+  if (error) { toast(error.message); return authView(); }
+  names = {}; data.forEach(p => names[p.id] = p);
+  me = names[uid];
+  if (!me) return authView();
+  main();
+}
+
+function authView() {
+  let signup = false;
+  const name = h('input', { placeholder: 'الاسم الكامل' });
+  const em = h('input', { type: 'email', placeholder: 'البريد الإلكتروني' });
+  const pw = h('input', { type: 'password', placeholder: 'كلمة المرور (6 أحرف على الأقل)' });
+  const go = h('button', {}, 'دخول');
+  const sw = h('a', { href: '#' }, 'إنشاء حساب جديد');
+  name.style.display = 'none';
+  sw.onclick = e => {
+    e.preventDefault(); signup = !signup;
+    name.style.display = signup ? '' : 'none';
+    go.textContent = signup ? 'إنشاء الحساب' : 'دخول';
+    sw.textContent = signup ? 'لدي حساب بالفعل' : 'إنشاء حساب جديد';
+  };
+  go.onclick = async () => {
+    if (signup) {
+      if (!name.value.trim()) return toast('اكتب اسمك الكامل');
+      const { data, error } = await sb.auth.signUp({ email: em.value, password: pw.value, options: { data: { full_name: name.value.trim() } } });
+      if (error) return toast(error.message);
+      if (!data.session) return toast('تحقق من بريدك لتأكيد الحساب، ثم ادخل.');
+      await enter(data.user.id);
+    } else {
+      const { data, error } = await sb.auth.signInWithPassword({ email: em.value, password: pw.value });
+      if (error) return toast('البريد أو كلمة المرور غير صحيحة');
+      await enter(data.user.id);
+    }
+  };
+  show(h('div', { class: 'card' }, h('h1', {}, 'الدورة'), name, em, pw, go, h('p', {}, sw)));
+}
+
+function main() {
+  if (ch) { sb.removeChannel(ch); ch = null; }
+  const isT = me.role === 'teacher';
+  const out = h('button', { class: 'x' }, 'خروج');
+  out.onclick = async () => { await sb.auth.signOut(); me = null; authView(); };
+  const body = h('div', { id: 'body' });
+  const nav = h('nav', {}, ...[['lect', 'المحاضرات'], ['msg', 'المراسلة'], ['fb', isT ? 'الشكاوى' : 'شكوى أو ملاحظة']].map(([k, l]) => {
+    const b = h('button', { class: k === tab ? 'on' : '' }, l);
+    b.onclick = () => { tab = k; main(); };
+    return b;
+  }));
+  show(h('header', {}, h('span', {}, me.full_name + (isT ? ' (أستاذ)' : '')), out), body, nav);
+  ({ lect: lectures, msg: inbox, fb: feedback })[tab](body);
+}
+
+async function lectures(body) {
+  const { data, error } = await sb.from('lectures').select('*').order('id');
+  if (error) return body.append(error.message);
+  for (const p of [1, 2]) {
+    body.append(h('h2', {}, p === 1 ? 'محاضرات اليوتيوب: الجزء الأول' : 'محاضرات اليوتيوب: الجزء الثاني'));
+    const items = data.filter(l => l.part === p);
+    if (!items.length) body.append(h('p', { class: 'mut' }, 'لم تُضف روابط بعد.'));
+    items.forEach(l => {
+      const row = h('div', { class: 'row' }, h('a', { href: l.url, target: '_blank', rel: 'noopener' }, l.title));
+      if (me.role === 'teacher') {
+        const d = h('button', { class: 'x' }, 'حذف');
+        d.onclick = async () => { await sb.from('lectures').delete().eq('id', l.id); main(); };
+        row.append(d);
+      }
+      body.append(row);
+    });
+  }
+  if (me.role !== 'teacher') return;
+  const part = h('select', {}, h('option', { value: 1 }, 'الجزء الأول'), h('option', { value: 2 }, 'الجزء الثاني'));
+  const title = h('input', { placeholder: 'عنوان المحاضرة' });
+  const url = h('input', { type: 'url', placeholder: 'https:// رابط اليوتيوب', dir: 'ltr' });
+  const add = h('button', {}, 'إضافة رابط');
+  add.onclick = async () => {
+    if (!title.value.trim() || !url.value.startsWith('https://')) return toast('اكتب العنوان ورابطًا يبدأ بـ https://');
+    const { error } = await sb.from('lectures').insert({ part: +part.value, title: title.value.trim(), url: url.value.trim() });
+    if (error) return toast(error.message);
+    main();
+  };
+  body.append(h('h2', {}, 'إضافة محاضرة'), part, title, url, add);
+}
+
+async function inbox(body) {
+  if (me.role === 'student') {
+    body.append(h('h2', {}, 'مراسلة الأساتذة'));
+    const ts = Object.values(names).filter(p => p.role === 'teacher');
+    if (!ts.length) body.append(h('p', { class: 'mut' }, 'لا يوجد أساتذة مضافون بعد.'));
+    ts.forEach(t => {
+      const b = h('button', { class: 'big' }, 'مراسلة الأستاذ ' + t.full_name);
+      b.onclick = () => chat(body, me.id, t.id, 'الأستاذ ' + t.full_name);
+      body.append(b);
+    });
+    return;
+  }
+  const { data } = await sb.from('messages').select('student_id').eq('teacher_id', me.id);
+  const ids = [...new Set((data || []).map(m => m.student_id))];
+  body.append(h('h2', {}, 'رسائل الطلاب'));
+  if (!ids.length) body.append(h('p', { class: 'mut' }, 'لا توجد رسائل بعد.'));
+  ids.forEach(id => {
+    const n = names[id] ? names[id].full_name : 'طالب';
+    const b = h('button', { class: 'big' }, n);
+    b.onclick = () => chat(body, id, me.id, n);
+    body.append(b);
+  });
+}
+
+async function chat(body, sid, tid, title) {
+  body.replaceChildren();
+  const back = h('button', { class: 'x' }, 'رجوع');
+  back.onclick = main;
+  const list = h('div', { class: 'msgs' });
+  const inp = h('input', { placeholder: 'اكتب رسالتك' });
+  const send = h('button', {}, 'إرسال');
+  const add = m => {
+    list.append(h('div', { class: 'm ' + (m.sender_id === me.id ? 'me' : 'ot') }, m.body));
+    list.scrollTop = list.scrollHeight;
+  };
+  body.append(back, h('h2', {}, title), list, h('div', { class: 'bar' }, inp, send));
+  const { data } = await sb.from('messages').select('*').eq('student_id', sid).eq('teacher_id', tid).order('id');
+  (data || []).forEach(add);
+  ch = sb.channel('chat-' + sid + '-' + tid)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: 'student_id=eq.' + sid },
+      p => { if (p.new.teacher_id === tid) add(p.new); })
+    .subscribe();
+  send.onclick = async () => {
+    const t = inp.value.trim();
+    if (!t) return;
+    inp.value = '';
+    const { error } = await sb.from('messages').insert({ student_id: sid, teacher_id: tid, sender_id: me.id, body: t });
+    if (error) toast(error.message);
+  };
+}
+
+async function feedback(body) {
+  if (me.role === 'teacher') {
+    body.append(h('h2', {}, 'الشكاوى والملاحظات'));
+    const { data } = await sb.from('feedback').select('*').order('id', { ascending: false });
+    if (!data || !data.length) body.append(h('p', { class: 'mut' }, 'لا توجد شكاوى أو ملاحظات.'));
+    (data || []).forEach(f => body.append(h('div', { class: 'fb' },
+      h('strong', {}, (names[f.user_id] ? names[f.user_id].full_name : 'طالب') + ' - ' + new Date(f.created_at).toLocaleDateString('ar')),
+      h('div', {}, f.body))));
+    return;
+  }
+  const ta = h('textarea', { placeholder: 'اكتب شكواك أو ملاحظتك عن الدورة' });
+  const b = h('button', {}, 'إرسال');
+  b.onclick = async () => {
+    if (!ta.value.trim()) return toast('اكتب نصًا أولًا');
+    const { error } = await sb.from('feedback').insert({ user_id: me.id, body: ta.value.trim() });
+    if (error) return toast(error.message);
+    ta.value = ''; toast('تم الإرسال. شكرًا لك.');
+  };
+  body.append(h('h2', {}, 'شكوى أو ملاحظة عن الدورة'), ta, b);
+}
+
+boot();
+</script>
+</body>
+</html>
